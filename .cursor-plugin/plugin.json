@@ -1,8 +1,8 @@
 {
   "name": "formaloo-oi",
   "displayName": "Formaloo OI",
-  "version": "1.0.0",
-  "description": "Build and manage Formaloo forms, submissions, apps, and integrations from Cursor through the hosted Formaloo MCP server.",
+  "version": "1.1.0",
+  "description": "Build and manage Formaloo forms, submissions, apps, and integrations from Cursor and Grok Build through the hosted Formaloo MCP server.",
   "author": {
     "name": "Formaloo",
     "email": "dev@formaloo.com"

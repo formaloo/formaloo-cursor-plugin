@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 
 // Checks this repository against the Cursor plugin submission checklist
-// (https://cursor.com/docs/reference/plugins) for a single-plugin layout.
+// (https://cursor.com/docs/reference/plugins) for a single-plugin layout, and
+// checks that the Grok Build / Open Plugins files (.grok-plugin/plugin.json and
+// .mcp.json) stay in sync with the Cursor ones.
 // Run with: node scripts/validate-plugin.mjs
 
 import { promises as fs } from "node:fs";
@@ -96,10 +98,11 @@ function parseFrontmatter(content) {
   return fields;
 }
 
-async function validateManifest() {
-  const manifestPath = path.join(repoRoot, ".cursor-plugin", "plugin.json");
-  const manifest = await readJsonFile(manifestPath, "Plugin manifest");
+async function validateManifest(relativePath) {
+  const manifestPath = path.join(repoRoot, relativePath);
+  const manifest = await readJsonFile(manifestPath, `Plugin manifest (${relativePath})`);
   if (!manifest) return null;
+  const errorCount = errors.length;
 
   if (typeof manifest.name !== "string" || !pluginNamePattern.test(manifest.name)) {
     errors.push('"name" must be lowercase kebab-case using alphanumerics, hyphens, and periods.');
@@ -130,6 +133,7 @@ async function validateManifest() {
     }
   }
 
+  for (let i = errorCount; i < errors.length; i += 1) errors[i] = `${relativePath}: ${errors[i]}`;
   return manifest;
 }
 
@@ -148,36 +152,36 @@ function collectVariablePlaceholders(value, found) {
   return found;
 }
 
-async function validateMcpServers(manifest) {
-  const mcpPath = path.join(repoRoot, "mcp.json");
+async function validateMcpServers(manifest, fileName) {
+  const mcpPath = path.join(repoRoot, fileName);
   const inline = manifest?.mcpServers && typeof manifest.mcpServers === "object"
     ? manifest.mcpServers
     : null;
 
   if (!(await pathExists(mcpPath)) && !inline) {
-    warnings.push("No mcp.json and no inline mcpServers (only needed when the plugin ships an MCP server).");
-    return;
+    warnings.push(`No ${fileName} and no inline mcpServers (only needed when the plugin ships an MCP server).`);
+    return null;
   }
 
-  const config = inline ?? (await readJsonFile(mcpPath, "mcp.json"));
-  if (!config) return;
+  const config = inline ?? (await readJsonFile(mcpPath, fileName));
+  if (!config) return null;
 
   const servers = config.mcpServers ?? config;
   if (!servers || typeof servers !== "object" || Object.keys(servers).length === 0) {
-    errors.push("mcp.json must define at least one entry under mcpServers.");
-    return;
+    errors.push(`${fileName} must define at least one entry under mcpServers.`);
+    return null;
   }
 
   for (const [name, server] of Object.entries(servers)) {
     if (!server || typeof server !== "object") {
-      errors.push(`mcp.json server "${name}" must be an object.`);
+      errors.push(`${fileName} server "${name}" must be an object.`);
       continue;
     }
     if (!server.url && !server.command) {
-      errors.push(`mcp.json server "${name}" needs either "url" or "command".`);
+      errors.push(`${fileName} server "${name}" needs either "url" or "command".`);
     }
     if (server.url && !/^https?:\/\//.test(server.url)) {
-      errors.push(`mcp.json server "${name}" has a non-HTTP url: ${server.url}`);
+      errors.push(`${fileName} server "${name}" has a non-HTTP url: ${server.url}`);
     }
   }
 
@@ -185,13 +189,32 @@ async function validateMcpServers(manifest) {
   for (const placeholder of collectVariablePlaceholders(servers, new Set())) {
     if (expandedByCursor.has(placeholder) || declared.has(placeholder)) continue;
     errors.push(
-      `mcp.json uses \${${placeholder}} but it is not declared under "variables.properties" in plugin.json.`,
+      `${fileName} uses \${${placeholder}} but it is not declared under "variables.properties" in plugin.json.`,
     );
   }
 
   const serialized = JSON.stringify(servers);
   if (/(api[_-]?key|secret|token)"\s*:\s*"(?!\$\{)[^"]{12,}/i.test(serialized)) {
-    errors.push("mcp.json appears to contain a literal credential. Use a ${VAR} placeholder instead.");
+    errors.push(`${fileName} appears to contain a literal credential. Use a \${VAR} placeholder instead.`);
+  }
+  return servers;
+}
+
+function checkInSync(cursorManifest, grokManifest, cursorServers, grokServers) {
+  if (cursorManifest && grokManifest) {
+    for (const field of ["name", "version", "license", "repository"]) {
+      if (JSON.stringify(cursorManifest[field]) !== JSON.stringify(grokManifest[field])) {
+        errors.push(`"${field}" differs between .cursor-plugin/plugin.json and .grok-plugin/plugin.json.`);
+      }
+    }
+  }
+  if (cursorServers && grokServers) {
+    const names = new Set([...Object.keys(cursorServers), ...Object.keys(grokServers)]);
+    for (const name of names) {
+      if (cursorServers[name]?.url !== grokServers[name]?.url) {
+        errors.push(`MCP server "${name}" differs between mcp.json and .mcp.json.`);
+      }
+    }
   }
 }
 
@@ -231,8 +254,11 @@ async function validateReadme() {
   }
 }
 
-const manifest = await validateManifest();
-await validateMcpServers(manifest);
+const cursorManifest = await validateManifest(".cursor-plugin/plugin.json");
+const grokManifest = await validateManifest(".grok-plugin/plugin.json");
+const cursorServers = await validateMcpServers(cursorManifest, "mcp.json");
+const grokServers = await validateMcpServers(grokManifest, ".mcp.json");
+checkInSync(cursorManifest, grokManifest, cursorServers, grokServers);
 await validateComponents();
 await validateReadme();
 

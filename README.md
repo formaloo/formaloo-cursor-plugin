@@ -2,11 +2,12 @@
   <img src="assets/logo.svg" alt="Formaloo OI" width="72" height="72" />
 </p>
 
-# Formaloo OI for Cursor
+# Formaloo OI for Cursor and Grok Build
 
 Build and manage Formaloo forms, submissions, apps, and integrations without
-leaving Cursor. This plugin connects Cursor to Formaloo's hosted MCP server and
-ships three skills that teach the agent how to use it well.
+leaving your editor or terminal. This plugin connects Cursor and Grok Build to
+Formaloo's hosted MCP server and ships three skills that teach the agent how to
+use it well.
 
 With it installed you can ask for things like:
 
@@ -17,17 +18,30 @@ With it installed you can ask for things like:
 
 ## Install
 
-1. Open [the Formaloo OI plugin in the Cursor marketplace](https://cursor.com/marketplace)
-   and click **Install**, or run `/plugin` in Cursor and search for `formaloo-oi`.
-2. Cursor adds the `formaloo` MCP server and prompts you to sign in. Click
-   **Connect** / **Needs login** on the server and complete the Formaloo
-   sign-in in your browser.
-3. Start a chat and ask Formaloo for something. Try "list my Formaloo
-   workspaces".
+### From the plugin directory
+
+Find **Formaloo OI** on [grok-build.directory](https://grok-build.directory)
+(formerly cursor.directory) and click **Install**.
+
+### Grok Build
+
+Run `/plugin` in Grok Build, search for `formaloo-oi`, and install it.
+
+### Cursor
+
+Install it from the directory above, or load it locally by cloning this
+repository into `~/.cursor/plugins/local/formaloo-oi` and reloading Cursor.
+
+### Signing in
+
+After installing, the agent adds the `formaloo` MCP server and prompts you to
+sign in. Click **Connect** / **Needs login** on the server and complete the
+Formaloo sign-in in your browser. Then ask for something, for example
+"list my Formaloo workspaces".
 
 There is nothing to configure and no API key to paste. The server uses OAuth,
-so your Formaloo account authorizes Cursor directly and no credential is ever
-stored in this repository or in your Cursor settings.
+so your Formaloo account authorizes the agent directly and no credential is
+ever stored in this repository or in your settings.
 
 ### Manual install
 
@@ -72,6 +86,7 @@ the workspace per call. To pin every call to one workspace instead, add an
 | --- | --- |
 | MCP server | `formaloo` → `https://mcp.formaloo.com/mcp`, OAuth, streamable HTTP |
 | Skills | `formaloo-forms`, `formaloo-results`, `formaloo-integrations` |
+| Manifests | `.cursor-plugin/plugin.json` + `mcp.json` (Cursor), `.grok-plugin/plugin.json` + `.mcp.json` (Grok Build and the Open Plugins standard) |
 
 The MCP server exposes curated tools for forms and fields, submissions and
 rows, apps, pages and dashboard blocks, themes, workspaces, and integrations,
@@ -82,6 +97,30 @@ explicit confirmation.
 
 Agent guidance ships with the server as MCP resources; `read_formaloo_resource`
 with no arguments lists them.
+
+## Security and data
+
+- **Network endpoint:** the plugin's only endpoint is the hosted Formaloo MCP
+  server at `https://mcp.formaloo.com/mcp`. It talks to the Formaloo API on your
+  behalf.
+- **Credentials:** none are shipped or requested. You sign in with Formaloo
+  OAuth in your browser, and you can revoke access from your Formaloo account at
+  any time.
+- **Nothing runs locally:** the plugin has no hooks, no install scripts, and no
+  local MCP process. `scripts/validate-plugin.mjs` is a maintainer-only check and
+  is never run by Cursor or Grok Build.
+- **Destructive operations** (deletes, bulk writes, uninstalling integrations)
+  require an explicit `confirm=true`, and the skills tell the agent to ask you
+  first.
+
+## Development
+
+Validate the manifests, MCP configs, and skill frontmatter before submitting a
+change:
+
+```bash
+node scripts/validate-plugin.mjs
+```
 
 ## Troubleshooting
 
